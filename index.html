@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<title>Ghost expressions</title>
+<link rel="stylesheet" href="src/sheet.css">
+</head>
+<body>
+<header>
+  <h1>Ghost <span>expressions</span></h1>
+  <a id="play" href="game.html">Play</a>
+  <button id="pause" aria-label="Pause">❚❚</button>
+  <button id="gear" aria-label="Settings">⚙</button>
+</header>
+<p id="status">Loading…</p>
+<main id="cards"></main>
+<div id="focus" hidden>
+  <canvas id="focusCanvas"></canvas>
+  <div class="bar">
+    <button id="prev" aria-label="Previous">‹</button>
+    <div><b id="focusName"></b><small id="focusNote"></small></div>
+    <button id="next" aria-label="Next">›</button>
+  </div>
+  <button id="close" aria-label="Close">✕</button>
+</div>
+<aside id="menu" hidden></aside>
+<div id="error" hidden></div>
+<script>
+  (function () {
+    function show(msg) {
+      var e = document.getElementById('error');
+      e.hidden = false;
+      e.textContent += msg + '\n';
+    }
+    window.addEventListener('error', function (ev) { show('Error: ' + ev.message + ' (' + (ev.filename || '').split('/').pop() + ':' + ev.lineno + ')'); });
+    window.addEventListener('unhandledrejection', function (ev) { show('Error: ' + (ev.reason && ev.reason.message || ev.reason)); });
+    document.getElementById('status').textContent = 'Loading the code…';
+  })();
+</script>
+<script type="module" src="src/sheet.js"></script>
+</body>
+</html>
