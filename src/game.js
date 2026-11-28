@@ -117,7 +117,7 @@ function drawGhostShadow(c, x, floorY, unit, pose, time) {
 }
 
 /* the build number, shown small in Settings: raise it by one in every commit that changes what the phone loads */
-const BUILD = 29;
+const BUILD = 30;
 
 const STEP_S = 0.16;
 const BOX_S = 0.17;
