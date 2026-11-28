@@ -9,7 +9,7 @@
    Undo takes back one tap (a whole walk, a possession, a box slide); restart starts the level again.
    Screens (2026-11-22): a start screen (the ghost, Play, Levels), the level select (a room of numbered floor tiles per chapter;
    levels open in order, the next two after the furthest solved one always open), and play (back to the levels, a "Solved"
-   card). No text explains the rules: each piece's first levels and the animations teach them. Settings (Sound, Levels in order / all open, Reset progress, the build number) are a sheet on the level select; leaving the page during a level pauses it (a card with the sleepy ghost, Resume and Levels; Resume brings back the sound, as in Gloam).
+   card). No text explains the rules: each piece's first levels and the animations teach them. Settings (Sound, Levels in order / all open, Reset progress, the build number) are a sheet opened by a gear on the start screen, the level select and in a level; leaving the page during a level pauses it (a card with the sleepy ghost, Resume and Levels; Resume brings back the sound, as in Gloam).
    For the tools: ?manual (no animation loop; __game.advance(s) runs the game), ?level=<id> (straight to that level),
    window.__game. */
 import { createWorld, DIRS } from './world.js';
@@ -117,7 +117,7 @@ function drawGhostShadow(c, x, floorY, unit, pose, time) {
 }
 
 /* the build number, shown small in Settings: raise it by one in every commit that changes what the phone loads */
-const BUILD = 30;
+const BUILD = 31;
 
 const STEP_S = 0.16;
 const BOX_S = 0.17;
@@ -1301,7 +1301,11 @@ function showSettings() {
   document.querySelectorAll('#unlockSeg button').forEach((b) => { b.className = (b.dataset.unlock === 'on') === unlockAll ? 'on' : ''; });
   $('resetProgress').textContent = 'Reset progress';
 }
-$('gear').onclick = () => { showSettings(); $('settings').hidden = false; };
+/* a gear on the start screen, the level select and in a level (the user, 2026-11-27); the copies draw the select's icon */
+for (const id of ['gear', 'homeGear', 'playGear']) {
+  if (id !== 'gear') $(id).innerHTML = $('gear').innerHTML;
+  $(id).onclick = () => { showSettings(); $('settings').hidden = false; };
+}
 $('settingsClose').onclick = () => { $('settings').hidden = true; };
 $('settings').onclick = (ev) => { if (ev.target === $('settings')) $('settings').hidden = true; };
 document.querySelectorAll('#soundSeg button').forEach((b) => {

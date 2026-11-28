@@ -16,6 +16,7 @@
 
 <!-- the start screen -->
 <section id="home" class="screen" hidden>
+  <button id="homeGear" class="gearCopy" aria-label="Settings"></button>
   <canvas id="homeGhost"></canvas>
   <h1>Ghost</h1>
   <p class="tag">Light is a wall. Boxes are a way through.</p>
@@ -41,6 +42,7 @@
   <div class="title"><b id="levelName"></b><small id="levelNum"></small></div>
   <button id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
   <button id="restart" aria-label="Restart"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+  <button id="playGear" class="gearCopy" aria-label="Settings"></button>
 </header>
 <div id="win" class="card bottom" hidden>
   <b>Solved</b>
@@ -52,7 +54,7 @@
   </div>
 </div>
 
-<!-- settings: a sheet over the level select -->
+<!-- settings: a sheet over the start screen, the level select or a level (a gear on each) -->
 <div id="settings" class="sheet" hidden>
   <div class="panel">
     <div class="top"><b>Settings</b><button id="settingsClose" aria-label="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
