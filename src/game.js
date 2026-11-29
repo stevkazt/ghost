@@ -1,22 +1,21 @@
-/* The game: a board seen from above, the 2D ghost of src/ghost.js, the rules of src/world.js.
+/* The game: a board seen from above, the ghost of src/gameghost.js, the rules of src/world.js.
    Taps (feedback as in Flat Lab's game.js: a ring at once, red + a low two-note sound + a head shake when it cannot):
      - a floor tile: the ghost glides there along the shortest unlit path;
      - a box: the ghost goes next to it and possesses it (a box a beam hits cannot be possessed);
      - inside a box: a tile in the box's row or column = where the BOX goes (a square marks it); the box itself = leave:
        rings show where the ghost can step out, tap one. A box move refused because the push-out would land the ghost in
-       the light is acted out instead (2026-11-22, no text in the game): the box goes in, the light bends, the ghost pops
+       the light is acted out instead (2026-11-22, no text in the game): the box goes in, the light bends, the ghost comes
        out into it, trembles on a red-glowing tile, dives back in, and the box returns.
    Undo takes back one tap (a whole walk, a possession, a box slide); restart starts the level again.
    Screens (2026-11-22): a start screen (the ghost, Play, Levels), the level select (a room of numbered floor tiles per chapter;
    levels open in order, the next two after the furthest solved one always open), and play (back to the levels, a "Solved"
-   card). No text explains the rules: each piece's first levels and the animations teach them. Settings (Sound, Levels in order / all open, Reset progress, the build number) are a sheet opened by a gear on the start screen, the level select and in a level; leaving the page during a level pauses it (a card with the sleepy ghost, Resume and Levels; Resume brings back the sound, as in Gloam).
+   card). No text explains the rules: each piece's first levels and the animations teach them. Settings (Sound, Levels in order / all open, Reset progress, the build number) are a sheet opened by a gear on the start screen, the level select and in a level; leaving the page during a level pauses it (a card with the ghost, Resume and Levels; Resume brings back the sound, as in Gloam).
    For the tools: ?manual (no animation loop; __game.advance(s) runs the game), ?level=<id> (straight to that level),
    window.__game. */
 import { createWorld, DIRS } from './world.js';
 import { LEVELS, CHAPTERS, chapterOf } from '../levels/index.js';
-import { DEFAULTS, neutralPose, drawGhost } from './ghost.js';
-import { EXPRESSIONS } from './expressions.js';
 import { createAudio } from './audio.js';
+import { drawGameGhost, restPose, W as GHOST_W } from './gameghost.js';
 
 const $ = (id) => document.getElementById(id);
 $('status').textContent = 'Starting the game…';
@@ -27,99 +26,15 @@ const MANUAL = query.has('manual');
    brightness, so a hole in the floor looked like a tile) */
 const BOARD = { slab: '#18181b', floor: '#26262b', ice: '#30353e', box: ['#4a4a51', '#38383e'], boxLocked: ['#3a3a40', '#2c2c31'] };
 const audio = createAudio();
-const EXPR = Object.fromEntries(EXPRESSIONS.map((e) => [e.id, e]));
-const SET = { ...DEFAULTS };
-try { Object.assign(SET, JSON.parse(localStorage.getItem('ghost.sheet.v1') || '{}')); } catch (e) { /* defaults */ }
-/* no white glow under the ghost in the game: a dark shadow on the floor instead (drawGhostShadow) */
-SET.glow = 0;
-/* The game's ghost (2026-11-27, the user's pick after the looks A-E; was the flat white "raised piece"): a round ghost
-   made of light, from a reference he chose (round, nub arms, a wavy hem, no feet; drawn our own way). The body is
-   luminous all the way down: white at the head, shading to a pale cool blue-white at the edges (lit from inside, no
-   grey; a see-through body showed the dark floor as a grey band); only the hem's tips fade, like mist; the face is drawn
-   after the tint, so it is never tinted; a thin white rim and a tight cool glow keep the outline crisp on a dim screen.
-   Shape 'blob', the arms and the parts 'body' / 'face' / 'rim' are in src/ghost.js. */
-const GHOST = { ...SET, shape: 'blob', width: 1.08, height: 1.32, hemWaves: 3, hemAmp: 0.05, bodyTone: 1, folds: 0,
-  outlineW: 0, eyeTone: 0.1, eyeY: -0.02, eyeGap: 0.26, eyeSize: 1.2, eyeTall: 1.35, mouths: true };
-const GBODY = { ...GHOST, part: 'body', noShade: true };
-const GFACE = { ...GHOST, part: 'face' };
-const GRIM = { ...GHOST, part: 'rim', rimW: 0.022, rimTone: 1 };
-const HALO = '190, 220, 255';
-let bodyCanvas = null;
-let rimCanvas = null;
-function drawGameGhost(c, x, y, unit, pose, time) {
-  const sc = c.getTransform().a || 1;
-  const box = 3.2 * unit;
-  const px = Math.ceil(box * sc);
-  if (!bodyCanvas) bodyCanvas = document.createElement('canvas');
-  if (!rimCanvas) rimCanvas = document.createElement('canvas');
-  for (const cv of [bodyCanvas, rimCanvas]) if (cv.width !== px) { cv.width = px; cv.height = px; }
-  const ox = box / 2;
-  const oy = box * 0.55;
-  const u = unit * GHOST.size;
-  const fy = -SET.floatH * pose.float * Math.sin(time * Math.PI * 2 * SET.floatSpeed);
-  const bx = ox + pose.x * u;
-  const by = oy + (pose.y + fy) * u;
-  const o = bodyCanvas.getContext('2d');
-  o.setTransform(1, 0, 0, 1, 0, 0);
-  o.clearRect(0, 0, px, px);
-  o.setTransform(sc, 0, 0, sc, 0, 0);
-  drawGhost(o, ox, oy, unit, pose, 'solid', GBODY, time);
-  /* the inner light: white around the head, cool at the edges */
-  o.globalCompositeOperation = 'source-atop';
-  const lg = o.createRadialGradient(bx, by - 0.22 * u, 0.05 * u, bx, by - 0.1 * u, 0.85 * u);
-  lg.addColorStop(0, 'rgb(255, 255, 255)');
-  lg.addColorStop(0.55, 'rgb(246, 249, 255)');
-  lg.addColorStop(1, 'rgb(196, 214, 238)');
-  o.fillStyle = lg;
-  o.fillRect(0, 0, box, box);
-  /* the hem's tips fade like mist over a short span */
-  o.globalCompositeOperation = 'destination-in';
-  const mg = o.createLinearGradient(0, by + 0.5 * u, 0, by + 0.7 * u);
-  mg.addColorStop(0, 'rgba(0, 0, 0, 1)');
-  mg.addColorStop(1, 'rgba(0, 0, 0, 0.25)');
-  o.fillStyle = mg;
-  o.fillRect(0, 0, box, box);
-  o.globalCompositeOperation = 'source-over';
-  drawGhost(o, ox, oy, unit, pose, 'solid', GFACE, time);
-  const r = rimCanvas.getContext('2d');
-  r.setTransform(1, 0, 0, 1, 0, 0);
-  r.clearRect(0, 0, px, px);
-  r.setTransform(sc, 0, 0, sc, 0, 0);
-  drawGhost(r, ox, oy, unit, pose, 'solid', GRIM, time);
-  c.save();
-  c.shadowColor = `rgba(${HALO}, ${0.45 * pose.alpha})`;
-  c.shadowBlur = unit * 0.12 * sc;
-  c.drawImage(bodyCanvas, x - ox, y - oy, box, box);
-  c.shadowBlur = unit * 0.05 * sc;
-  c.shadowColor = `rgba(${HALO}, ${0.5 * pose.alpha})`;
-  c.globalAlpha *= 0.85;
-  c.drawImage(rimCanvas, x - ox, y - oy, box, box);
-  c.restore();
-}
-/* the ghost's shadow on the floor, where the ghost is (it glides with it), smaller and fainter as the ghost bobs up */
-function drawGhostShadow(c, x, floorY, unit, pose, time) {
-  const bob = Math.sin(time * Math.PI * 2 * SET.floatSpeed) * pose.float;
-  const lift = Math.max(0, -pose.y) * 2;
-  const k = Math.max(0, 1 - 0.18 * bob - lift) * pose.alpha * (pose.shadow ?? 1);
-  if (k <= 0.01) return;
-  c.save();
-  c.translate(x + pose.x * unit, floorY);
-  c.scale(unit * 0.6 * (0.8 + 0.2 * k), unit * 0.17 * (0.8 + 0.2 * k));
-  const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-  g.addColorStop(0, `rgba(0, 0, 0, ${0.85 * k})`);
-  g.addColorStop(0.5, `rgba(0, 0, 0, ${0.5 * k})`);
-  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  c.fillStyle = g;
-  c.beginPath();
-  c.arc(0, 0, 1, 0, Math.PI * 2);
-  c.fill();
-  c.restore();
-}
+/* the game's ghost is drawn by src/gameghost.js (2026-11-29: from zero, from the user's two references; the old
+   expressions and their animations are gone) */
 
 /* the build number, shown small in Settings: raise it by one in every commit that changes what the phone loads */
-const BUILD = 31;
+const BUILD = 35;
 
-const STEP_S = 0.16;
+/* a walk from tile to tile is half as fast as before (2026-11-29, the user: too fast for a ghost); possessing, leaving,
+   box moves, the push-out and a refused move keep their speed (the user) */
+const STEP_S = 0.32;
 const BOX_S = 0.17;
 const POSSESS_S = 0.42;
 const LEAVE_S = 0.38;
@@ -144,7 +59,6 @@ let clock = 0;
 let won = false;
 let leaving = false;
 let marker = null;
-let reaction = null;
 let lastDir = [0, 1];
 let idleSince = 0;
 let screen = 'play';
@@ -168,7 +82,6 @@ function loadLevel(i) {
   possessFade = new Map();
   ghostAt = [-9, -9];
   flows = new Map();
-  reaction = null;
   idleSince = clock;
   levelT0 = clock;
   const ch = chapterOf(levelIndex);
@@ -214,7 +127,6 @@ function showMarker(kind, x, y, ok) { marker = { kind, x, y, ok, t0: clock }; }
 function deny(x, y, kind = 'ring') {
   showMarker(kind, x, y, false);
   audio.deny();
-  if (!busy()) reaction = { id: 'no', t0: clock, offset: 0.25, dur: 1.9 };
 }
 const dirTo = (a, b) => [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])];
 
@@ -281,7 +193,6 @@ function undo() {
   won = false;
   leaving = false;
   $('win').hidden = true;
-  reaction = null;
 }
 function restart() { audio.start(); loadLevel(levelIndex); }
 
@@ -833,54 +744,23 @@ function drawMarker() {
   }
 }
 
-function blinkAt(t) {
-  const k = t % 3.7;
-  return k < 0.16 ? Math.abs(k - 0.08) / 0.08 : 1;
-}
 
-/* the ghost's pose for this frame: an expression from the sheet (idle, scared next to a beam, happy on the exit, a reaction),
-   plus the lean and look of the move in progress */
-function ghostPose(walkDir) {
-  const p = neutralPose();
-  let id = 'idle';
-  let t = clock - idleSince;
-  if (won) id = 'happy';
-  else if (reaction) {
-    const age = clock - reaction.t0;
-    if (age < reaction.dur) { id = reaction.id; t = reaction.offset + age; } else reaction = null;
-  } else if (!busy() && nextToBeam()) id = 'scared';
-  const ex = EXPR[id];
-  if (!walkDir) ex.pose(((t % ex.period) + ex.period) % ex.period, p);
-  else {
-    p.lean = walkDir[0] * 0.07;
-    p.eyes.lx = walkDir[0] * 0.8;
-    p.eyes.ly = walkDir[1] * 0.8;
+/* the ghost's pose while it glides (row 3 of the reference): leaning and looking the way it goes, two echoes behind;
+   at rest it just looks ahead */
+function ghostPose(walkDir, echo = 0) {
+  const p = restPose();
+  if (walkDir) {
+    p.lean = walkDir[0] * 0.109;
+    p.look = [walkDir[0], walkDir[1]];
+    p.dir = walkDir;
+    p.echo = echo;
   }
   return p;
-}
-function nextToBeam() {
-  if (S.inside != null) return false;
-  const { lit } = world.beams(S);
-  return DIRS.some((d) => lit.has(world.id(S.ghost[0] + d[0], S.ghost[1] + d[1])));
 }
 
 /* how long the box of a move action slides (the rest of a push-out is the ghost popping back out) */
 const slideTime = (a) => (a.eject ? a.dur - (EJECT_S - BOX_S) : a.dur);
 
-/* a soft white streak from tile `from` to the point `to` (tiles), fading toward `from` */
-function drawStreak(from, to, alpha) {
-  if (!(alpha > 0)) return;
-  const g = ctx.createLinearGradient(cx(from[0]), cy(from[1]), cx(to[0]), cy(to[1]));
-  g.addColorStop(0, 'rgba(240, 240, 245, 0)');
-  g.addColorStop(1, `rgba(240, 240, 245, ${0.35 * alpha})`);
-  ctx.strokeStyle = g;
-  ctx.lineCap = 'round';
-  ctx.lineWidth = T * 0.3;
-  ctx.beginPath();
-  ctx.moveTo(cx(from[0]), cy(from[1]) - T * 0.1);
-  ctx.lineTo(cx(to[0]), cy(to[1]) - T * 0.1);
-  ctx.stroke();
-}
 
 function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -958,7 +838,7 @@ function render() {
     const endBox = a && !bump && a.after ? a.after.boxes.find((z) => z.id === b.id) : null;
     const lineKind = (endBox || drawn).kind;
     ctx.globalAlpha = intro;
-    drawBox(drawn, X, Y, { inside, lineOff, lineKind, hit: hit.has(b.id), hitFrom: shownBeams.hitFrom.get(b.id), eyes: inside ? 1 : 0, lx: look[0], ly: look[1], open: blinkAt(clock), rot, flip, flipDir, flow, scale: scale * (0.85 + 0.15 * intro) });
+    drawBox(drawn, X, Y, { inside, lineOff, lineKind, hit: hit.has(b.id), hitFrom: shownBeams.hitFrom.get(b.id), eyes: inside ? 1 : 0, lx: look[0], ly: look[1], open: 1, rot, flip, flipDir, flow, scale: scale * (0.85 + 0.15 * intro) });
   }
   ctx.globalAlpha = 1;
   if (won) {
@@ -980,8 +860,10 @@ function render() {
   /* the tap feedback (ring / square), under the ghost (2026-11-27, the user: it was drawn over it) */
   drawMarker();
 
-  /* the ghost */
-  const unit = T * 0.56;
+  /* the ghost: 0.57 of a tile wide and centred on it (refs/ghost-on-board.png). Only its place, size and fade move in the
+     game's moments (going into a box, stepping out, a refused move, the push-out); it looks and leans the way it goes,
+     with its echoes while it glides */
+  const unit = (T * 0.57) / GHOST_W;
   let gx = S.ghost[0];
   let gy = S.ghost[1];
   let pose;
@@ -989,8 +871,8 @@ function render() {
   if (bump) {
     const hb = a.hyp.boxes.find((z) => z.id === a.m.box);
     const land = a.hyp.ghost;
-    pose = neutralPose();
-    pose.ay = 0.7;
+    const out = dirTo([hb.x, hb.y], land);
+    pose = restPose();
     if (k >= BUMP.in && k < BUMP.home) {
       /* the tile it would land on glows red under the light */
       const glow = clamp01((k - BUMP.in) / 0.08) * clamp01((BUMP.home - k) / 0.06) * (0.75 + 0.25 * Math.sin(clock * 14));
@@ -1006,29 +888,33 @@ function render() {
     }
     if (k < BUMP.in + 0.02 || k >= BUMP.home) visible = false;
     else if (k < BUMP.out) {
+      /* pushed out into the light: it comes out of the box backwards, looking at the box */
       const q = (k - BUMP.in) / (BUMP.out - BUMP.in);
       gx = hb.x + (land[0] - hb.x) * ease(clamp01(q * 1.4));
       gy = hb.y + (land[1] - hb.y) * ease(clamp01(q * 1.4));
       pose.scale = 0.2 + 0.8 * ease(clamp01(q * 1.6));
       pose.alpha = clamp01(q * 4);
-      pose.eyes.size = 1.4; pose.eyes.tall = 0.8;
+      pose.look = [-out[0], -out[1]];
+      pose.dir = out;
+      pose.echo = 1 - q;
       visible = true;
     } else if (k < BUMP.back) {
+      /* on the red tile, looking back at the box */
       gx = land[0];
       gy = land[1];
-      EXPR.scared.pose(((k - BUMP.out) * a.dur + 0.4) % EXPR.scared.period, pose);
-      pose.ay = 0.7;
+      pose.look = [-out[0], -out[1]];
       visible = true;
     } else {
+      /* back into the box */
       const q = ease((k - BUMP.back) / (BUMP.home - BUMP.back));
       gx = land[0] + (hb.x - land[0]) * q;
       gy = land[1] + (hb.y - land[1]) * q;
       pose.scale = 1 - 0.8 * q;
-      pose.sy = 1 + 0.4 * Math.sin(Math.PI * q);
-      pose.sx = 1 - 0.3 * Math.sin(Math.PI * q);
       pose.alpha = 1 - clamp01((q - 0.6) / 0.4);
-      pose.eyes.lx = hb.x - land[0];
-      pose.eyes.ly = hb.y - land[1];
+      pose.look = [-out[0], -out[1]];
+      pose.lean = -out[0] * 0.109;
+      pose.dir = [-out[0], -out[1]];
+      pose.echo = Math.sin(Math.PI * q);
       visible = true;
     }
   } else if (a) {
@@ -1036,50 +922,43 @@ function render() {
     const [tx, ty] = a.after.ghost;
     if (a.m.type === 'step') {
       /* a walk is one glide (2026-11-27, the user: it went cell to cell): it speeds up on the first tile, keeps its speed
-         between tiles and slows down on the last; a single step eases in and out */
+         between tiles and slows down on the last; a single step eases in and out. The echoes show while it is fast */
       const more = queue.length > 0 && queue[0].m.type === 'step';
       const easeIn = (u) => u * u * (2 - u);
       const q = a.prevStep && more ? k : a.prevStep ? 1 - easeIn(1 - k) : more ? easeIn(k) : ease(k);
       gx = fx + (tx - fx) * q;
       gy = fy + (ty - fy) * q;
-      pose = ghostPose(a.m.d);
+      const echo = (a.prevStep ? 1 : clamp01(k * 3)) * (more ? 1 : clamp01((1 - k) * 3));
+      pose = ghostPose(a.m.d, echo);
       visible = true;
     } else if (a.m.type === 'possess') {
+      /* into the box: it glides in, getting smaller, and fades */
       const q = ease(clamp01(k / 0.75));
       gx = fx + (tx - fx) * q;
       gy = fy + (ty - fy) * q;
-      pose = neutralPose();
-      pose.ay = 0.7;
+      pose = ghostPose(a.m.d, Math.sin(Math.PI * q));
       pose.scale = 1 - 0.8 * q;
-      pose.sy = 1 + 0.5 * Math.sin(Math.PI * q);
-      pose.sx = 1 - 0.35 * Math.sin(Math.PI * q);
       pose.alpha = 1 - clamp01((k - 0.45) / 0.3);
-      pose.eyes.lx = a.m.d[0];
-      pose.eyes.ly = a.m.d[1];
-      pose.shadow = 1 - q;
       visible = true;
     } else if (a.m.type === 'leave' || a.eject) {
+      /* out of a box: it grows back to its size on the next tile; pushed out by the light, it comes out backwards,
+         looking at the box, with its echoes */
       const t0 = a.eject ? Math.min(0.85, slideTime(a) / a.dur + 0.05) : 0;
       const q = clamp01((k - t0) / (1 - t0));
       const fb = a.eject ? a.after.boxes.find((z) => z.id === a.m.box) : null;
       const from = a.eject ? [fb.x, fb.y] : a.before.ghost;
       const to = a.after.ghost;
+      const d = dirTo(from, to);
       gx = from[0] + (to[0] - from[0]) * ease(clamp01(q * 1.6));
       gy = from[1] + (to[1] - from[1]) * ease(clamp01(q * 1.6));
-      pose = neutralPose();
-      pose.ay = 0.7;
-      const sp = 1 - Math.exp(-6 * q) * Math.cos(2 * Math.PI * 1.4 * q);
-      pose.scale = 0.2 + 0.8 * sp;
+      pose = restPose();
+      pose.scale = 0.2 + 0.8 * ease(clamp01(q * 1.6));
       pose.alpha = clamp01(q * 4);
-      pose.sy = 1 + 0.25 * Math.exp(-4 * q) * Math.sin(2 * Math.PI * 1.6 * q);
       if (a.eject) {
-        pose.eyes.size = 1.35;
-        pose.eyes.tall = 0.8;
-        /* knocked out backwards: it leans away from the box, and a fading streak shows the way it was thrown */
-        pose.lean = (to[0] - from[0]) * 0.18 * (1 - q);
-        pose.rot = (to[0] - from[0]) * 0.12 * Math.sin(Math.PI * clamp01(q * 1.6));
-        if (k >= t0) drawStreak(from, [gx, gy], 1 - q);
-      }
+        pose.look = [-d[0], -d[1]];
+        pose.dir = d;
+        pose.echo = 1 - clamp01(q * 1.3);
+      } else pose.look = d;
       visible = k >= t0;
     } else {
       visible = false;
@@ -1089,8 +968,7 @@ function render() {
   if (visible) {
     if (!pose) pose = ghostPose(null);
     pose.alpha *= intro;
-    drawGhostShadow(ctx, cx(gx), cy(gy) + T * 0.4, unit, pose, clock);
-    drawGameGhost(ctx, cx(gx), cy(gy) - T * 0.16, unit, pose, clock);
+    drawGameGhost(ctx, cx(gx), cy(gy), unit, pose);
   }
 }
 
@@ -1121,7 +999,6 @@ function advance(dt) {
       const done = cur;
       cur = null;
       lastDoneType = done.m.type;
-      if (done.eject) reaction = { id: 'surprised', t0: clock - left, offset: 0.5, dur: 1.6 };
       const b0 = world.beams(done.before);
       const b1 = world.beams(done.after);
       if (b0.powered !== b1.powered) audio.gate(b1.powered);
@@ -1179,9 +1056,7 @@ function renderPause(t) {
   const pc = pauseCanvas.getContext('2d');
   pc.setTransform(dpr, 0, 0, dpr, 0, 0);
   pc.clearRect(0, 0, w, h);
-  const p = neutralPose();
-  EXPR.sleepy.pose(t % EXPR.sleepy.period, p);
-  drawGameGhost(pc, w / 2, h * 0.52, w * 0.5, p, t);
+  drawGameGhost(pc, w / 2, h * 0.52, w * 0.5, restPose());
 }
 function tick(now) {
   if (paused) { last = now; renderPause(now / 1000); requestAnimationFrame(tick); return; }
@@ -1219,7 +1094,9 @@ function goLevel(i) {
   setTimeout(() => { loadLevel(i); canvas.style.opacity = '1'; }, 190);
 }
 
-/* the start screen: the ghost floating, looking around now and then */
+/* the start screen: the ghost looking around (row 2 of the reference: left, right leaning, up, down), a pause at rest
+   between looks */
+const HOME_LOOKS = [[[0, 0], 0], [[-1, 0], 0], [[0, 0], 0], [[1, 0], 0.07], [[0, 0], 0], [[0, -1], 0], [[0, 0], 0], [[0, 1], 0]];
 const homeCanvas = $('homeGhost');
 function renderHome() {
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -1229,15 +1106,16 @@ function renderHome() {
   const hc = homeCanvas.getContext('2d');
   hc.setTransform(dpr, 0, 0, dpr, 0, 0);
   hc.clearRect(0, 0, w, h);
-  const t = clock - idleSince;
-  const cycle = [['idle', 4], ['look', 5], ['idle', 4], ['happy', 2.4]];
-  const total = cycle.reduce((a, c) => a + c[1], 0);
-  let k = t % total;
-  let id = 'idle';
-  for (const [e, d] of cycle) { if (k < d) { id = e; break; } k -= d; }
-  const p = neutralPose();
-  EXPR[id].pose(k, p);
-  drawGameGhost(hc, w / 2, h * 0.46, w * 0.36, p, clock);
+  /* each look holds 1.6 s; the eyes move to the next one in 0.25 s */
+  const t = Math.max(0, clock - idleSince) / 1.6;
+  const i = Math.floor(t) % HOME_LOOKS.length;
+  const [l0, n0] = HOME_LOOKS[i];
+  const [l1, n1] = HOME_LOOKS[(i + 1) % HOME_LOOKS.length];
+  const q = ease(clamp01(((t % 1) - 0.84) / 0.16));
+  const p = restPose();
+  p.look = [l0[0] + (l1[0] - l0[0]) * q, l0[1] + (l1[1] - l0[1]) * q];
+  p.lean = n0 + (n1 - n0) * q;
+  drawGameGhost(hc, w / 2, h * 0.5, w * 0.36, p);
 }
 
 /* the level select (2026-11-26, the user's pick over thumbnails): each chapter is a small room, each level one of its
@@ -1346,13 +1224,14 @@ window.__game = {
   get leaving() { return leaving; }, get level() { return LEVELS[levelIndex].id; }, get screen() { return screen; }, get sound() { return audio.info(); }, get paused() { return paused; },
   tapTile, undo, restart, advance, setScreen, loadLevel: (id) => loadLevel(LEVELS.findIndex((l) => l.id === id)),
   project: (x, y) => ({ x: cx(x), y: cy(y) }),
-  /* the home-screen icon (tools/icons.mjs): the ghost on black, size px square, as a PNG data URL */
-  icon(size) {
+  /* the home-screen icon (tools/icons.mjs): the ghost on black, size px square, as a PNG data URL; pose: fields of
+     restPose() to change (for pictures of the ghost) */
+  icon(size, pose) {
     const cv = document.createElement('canvas');
     cv.width = size; cv.height = size;
     const c = cv.getContext('2d');
     c.fillStyle = '#000'; c.fillRect(0, 0, size, size);
-    drawGameGhost(c, size / 2, size * 0.54, size * 0.42, neutralPose(), 0);
+    drawGameGhost(c, size / 2, size * 0.5, size * 0.42, Object.assign(restPose(), pose || {}));
     return cv.toDataURL('image/png');
   },
 };

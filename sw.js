@@ -1,9 +1,9 @@
 /* Offline copy of the game (build 29). Network first: while the Mac's server answers, every reload gets the newest files
    (and refreshes the copy); without it, the copy is used. Needs a secure page (HTTPS or localhost).
    A new file the game loads must be added to FILES, or it is only kept after one online load. */
-const CACHE = 'ghost-v1';
+const CACHE = 'ghost-v2';
 const FILES = ['game.html', 'index.html', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
-  'src/game.js', 'src/game.css', 'src/world.js', 'src/ghost.js', 'src/expressions.js', 'src/audio.js', 'src/sheet.js', 'src/sheet.css',
+  'src/game.js', 'src/game.css', 'src/world.js', 'src/gameghost.js', 'src/audio.js',
   'levels/index.js'];
 const WAIT = 2500;
 
